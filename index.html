@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MEGAGOAL</title>
+<meta name="description" content="Roguelite 3D de fútbol: vos contra la hinchada. Se juega en el navegador.">
+<meta property="og:title" content="MEGAGOAL">
+<meta property="og:description" content="Roguelite 3D de fútbol: vos contra la hinchada. Se juega en el navegador.">
+<meta property="og:image" content="https://megagoal.github.io/final.webp">
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+<style>
+@font-face { font-family: Anton; src: url(Anton-Regular.ttf); font-display: swap; }
+@font-face { font-family: Barlow; src: url(BarlowSemiCondensed-SemiBold.ttf); font-display: swap; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0a140f; touch-action: none; }
+#canvas { display: block; outline: none; width: 100%; height: 100%; }
+#status { position: fixed; inset: 0; background: #ffcb1f; color: #17120f; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1rem; padding: 1.25rem; text-align: center; font: 1.15rem/1.45 Barlow, sans-serif; }
+#status h1 { font: 400 clamp(3.5rem, 15vw, 9rem)/1 Anton, Impact, sans-serif; margin: 0; }
+#status p { margin: 0; max-width: 40ch; }
+#bar { width: min(26rem, 80vw); height: 26px; border: 4px solid #17120f; background: #fbf3df; }
+#fill { height: 100%; width: 0; background: #e3222b; }
+#turn { display: none; position: fixed; inset: 0; z-index: 2; background: #ffcb1f; color: #17120f; align-items: center; justify-content: center; font: 2rem/1.2 Anton, Impact, sans-serif; text-align: center; padding: 2rem; }
+@media (pointer: coarse) and (orientation: portrait) { #turn { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Tu navegador no puede mostrar el juego.</canvas>
+<div id="status" role="status">
+  <h1>MEGAGOAL</h1>
+  <div id="bar"><div id="fill"></div></div>
+  <p id="msg">Cargando el juego…</p>
+</div>
+<div id="turn">GIRÁ EL CELULAR PARA JUGAR</div>
+<script>
+// Godot arma cada efecto dos veces de más, con todas las luces prendidas, y esas copias nunca se usan acá.
+// Sin las luces que el juego no tiene, la primera carga baja muchísimo en Windows.
+(() => {
+  const proto = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+  if (!proto) return;
+  const original = proto.shaderSource;
+  const extra = ["LIGHTMAP", "LIGHT_OMNI", "LIGHT_SPOT", "LIGHT_AREA"].map((n) => "#define DISABLE_" + n + "\n").join("");
+  proto.shaderSource = function (shader, source) {
+    if (source.includes("DISABLE_LIGHTMAP") && !/^#define DISABLE_LIGHTMAP\b/m.test(source) && source.includes("LIGHT_OMNI"))
+      source = source.replace(/^(#version[^\n]*\n)/, "$1" + extra);
+    return original.call(this, shader, source);
+  };
+})();
+</script>
+<script src="index.js"></script>
+<script>
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":6665932,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const status = document.getElementById("status"), fill = document.getElementById("fill"), msg = document.getElementById("msg"), bar = document.getElementById("bar");
+const fail = (t) => { bar.style.display = "none"; msg.textContent = t; };
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) fail("Este navegador no puede correr el juego. Probá con una versión nueva de Chrome, Edge o Firefox.");
+else engine.startGame({ onProgress: (now, total) => {
+  if (total > 0) { fill.style.width = (now / total * 100) + "%"; if (now >= total) msg.textContent = "Entrando a la cancha…"; }
+} }).then(() => { status.remove(); }, (e) => { console.error(e); fail("No se pudo cargar el juego. Recargá la página para probar de nuevo."); });
+// evita perder la partida por cerrar la pestaña sin querer
+window.addEventListener("beforeunload", (e) => { if (window.megagoalEnPartida) e.preventDefault(); });
+window.addEventListener("contextmenu", (e) => e.preventDefault());
+</script>
+</body>
+</html>
+

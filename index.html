@@ -23,6 +23,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a140f; tou
 #fill { height: 100%; width: 0; background: #e3222b; }
 #turn { display: none; position: fixed; inset: 0; z-index: 2; background: #ffcb1f; color: #17120f; align-items: center; justify-content: center; font: 2rem/1.2 Anton, Impact, sans-serif; text-align: center; padding: 2rem; }
 @media (pointer: coarse) and (orientation: portrait) { #turn { display: flex; } }
+#cuenta { border: 5px solid #17120f; background: #fbf3df; color: #17120f; box-shadow: 9px 9px 0 #17120f; padding: 1.4rem 1.6rem; width: min(27rem, 92vw); max-height: 94vh; box-sizing: border-box; overflow: auto; font: 1.05rem/1.35 Barlow, sans-serif; touch-action: auto; }
+#cuenta::backdrop { background: rgba(13, 8, 5, .72); }
+#cuenta h2 { font: 400 2.1rem/1.1 Anton, Impact, sans-serif; margin: 0 0 .9rem; }
+#cuenta p { margin: .6rem 0; }
+#cuenta .o { text-align: center; color: #6d5f4d; }
+#cuenta label { display: block; margin-top: .6rem; }
+#cuenta input { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .6rem .7rem; font: 1.1rem Barlow, sans-serif; border: 3px solid #17120f; background: #fff; color: #17120f; border-radius: 0; }
+#cuenta button { font: 400 1.15rem/1.1 Anton, Impact, sans-serif; padding: .7rem 1rem; border: 3px solid #17120f; background: #fff; color: #17120f; box-shadow: 4px 4px 0 #17120f; cursor: pointer; border-radius: 0; }
+#cuenta button:hover, #cuenta button:focus-visible, #cuenta input:focus { outline: 4px solid #ffcb1f; outline-offset: 0; }
+#cuenta button:disabled { opacity: .5; cursor: default; }
+#cuenta .rojo { background: #e3222b; color: #fbf3df; }
+#cuenta .suave { box-shadow: none; background: none; border-width: 2px; font-size: 1rem; padding: .5rem .8rem; }
+#cuenta-google, #cuenta-invitado { width: 100%; }
+#cuenta #cuenta-olvide { margin-top: .9rem; }
+#cuenta .invitado { border-top: 3px solid #17120f; margin-top: 1rem; padding-top: 1rem; }
+#cuenta .invitado p { font-size: .95rem; margin-bottom: 0; }
+#cuenta .fila { display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; margin-top: .9rem; }
+#cuenta-aviso { min-height: 1.4em; font-size: 1rem; }
+#cuenta-aviso.mal { color: #b3141c; } #cuenta-aviso.bien { color: #0e6b39; }
 </style>
 </head>
 <body>
@@ -48,9 +67,60 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a140f; tou
   };
 })();
 </script>
+<dialog id="cuenta" aria-labelledby="cuenta-titulo">
+  <form id="cuenta-form" method="dialog" novalidate>
+    <h2 id="cuenta-titulo">INICIAR SESIÓN</h2>
+    <button type="button" id="cuenta-google">Entrar con Google</button>
+    <p class="o">o con tu mail</p>
+    <label>Mail<input id="cuenta-mail" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"></label>
+    <label>Contraseña<input id="cuenta-clave" name="password" type="password" autocomplete="current-password" maxlength="100"></label>
+    <p id="cuenta-aviso" role="status"></p>
+    <div class="fila"><button type="submit" class="rojo">ENTRAR</button><button type="button" id="cuenta-crear">CREAR CUENTA</button></div>
+    <button type="button" id="cuenta-olvide" class="suave">Me olvidé la contraseña</button>
+    <div class="invitado"><button type="button" id="cuenta-invitado">Jugar sin cuenta</button><p><strong>Ojo:</strong> sin cuenta tus récords no se guardan en la tabla mundial, y tu progreso queda solo en este navegador.</p></div>
+  </form>
+</dialog>
+<script>
+// Formulario de cuenta. Es de la pagina y no del juego para que anden el teclado del celular, el @ y las claves guardadas.
+// La contraseña pasa al juego, que la manda a Firebase; no se guarda en ningun lado.
+window.megagoalCuenta = (() => {
+  const $ = (id) => document.getElementById(id), box = $("cuenta"), base = "https://www.gstatic.com/firebasejs/12.16.0/";
+  let cfg = null, ready = null, send = () => {};
+  const load = () => ready ??= Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js")]).then(([a, m]) => ({
+    m, auth: m.initializeAuth(a.initializeApp(cfg), { persistence: m.inMemoryPersistence, popupRedirectResolver: m.browserPopupRedirectResolver }),
+  })).catch((e) => { ready = null; throw e; });
+  const busy = (on) => { for (const b of box.querySelectorAll("button")) b.disabled = on && b.id !== "cuenta-invitado"; };
+  const say = (text, ok) => { $("cuenta-aviso").textContent = text; $("cuenta-aviso").className = ok ? "bien" : "mal"; busy(false); };
+  const act = (accion) => { $("cuenta-aviso").textContent = accion === "olvide" ? "Enviando…" : "Entrando…"; $("cuenta-aviso").className = ""; busy(true); send({ accion, mail: $("cuenta-mail").value, clave: $("cuenta-clave").value }); };
+  const close = () => { $("cuenta-clave").value = ""; if (box.open) box.close(); $("canvas").focus(); };
+  $("cuenta-form").addEventListener("submit", (e) => { e.preventDefault(); act("entrar"); });
+  $("cuenta-crear").addEventListener("click", () => act("crear"));
+  $("cuenta-olvide").addEventListener("click", () => act("olvide"));
+  $("cuenta-invitado").addEventListener("click", () => { close(); send({ accion: "invitado" }); });
+  box.addEventListener("cancel", (e) => { e.preventDefault(); close(); send({ accion: "cerrar" }); });
+  $("cuenta-google").addEventListener("click", async () => {
+    busy(true); $("cuenta-aviso").textContent = "Seguí en la ventana de Google…"; $("cuenta-aviso").className = "";
+    try {
+      const { m, auth } = await load();
+      const provider = new m.GoogleAuthProvider(); provider.setCustomParameters({ prompt: "select_account" });
+      const { user } = await m.signInWithPopup(auth, provider);
+      const out = { accion: "google", localId: user.uid, email: user.email || "", idToken: await user.getIdToken(), refreshToken: user.refreshToken, expiresIn: "3600" };
+      await m.signOut(auth);
+      send(out);
+    } catch (e) { console.warn("Google:", e.code || e.message); send({ accion: "google", error: e.code || "desconocido" }); }
+  });
+  // lo que se escribe aca no le llega al juego
+  for (const t of ["keydown", "keyup", "keypress", "input", "paste", "copy", "cut", "contextmenu", "pointerdown", "mousedown", "touchstart", "wheel"]) box.addEventListener(t, (e) => e.stopPropagation());
+  return {
+    abrir(c, cb) { cfg = c; send = (o) => cb(JSON.stringify(o)); $("cuenta-aviso").textContent = ""; busy(false); if (!box.open) box.showModal(); load().catch((e) => console.warn("Google:", e.code || e.message)); },
+    abrirTexto(c, cb) { this.abrir(JSON.parse(c), cb); },
+    avisar: say, cerrar: close,
+  };
+})();
+</script>
 <script src="index.js"></script>
 <script>
-const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":6686548,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":6711980,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 const status = document.getElementById("status"), fill = document.getElementById("fill"), msg = document.getElementById("msg"), bar = document.getElementById("bar");
 const fail = (t) => { bar.style.display = "none"; msg.textContent = t; };
 const missing = Engine.getMissingFeatures({ threads: false });
